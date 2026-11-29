@@ -20,10 +20,11 @@ NFT_TABLE="inet hotio"
 for pair in "output:traffic-limit-up" "input:traffic-limit-down"; do
     chain="${pair%%:*}"
     comment="${pair##*:}"
-    handle=$(nft -a list chain $NFT_TABLE "$chain" 2>/dev/null | grep "comment \"${comment}\"" | grep -o 'handle [0-9]*' | awk '{print $2}')
-    if [[ -n "$handle" ]]; then
+    # One delete per handle: a duplicate rule would otherwise make the
+    # handle list two lines long and the delete fail
+    for handle in $(nft -a list chain $NFT_TABLE "$chain" 2>/dev/null | grep "comment \"${comment}\"" | grep -o 'handle [0-9]*' | awk '{print $2}'); do
         nft delete rule $NFT_TABLE "$chain" handle "$handle" 2>/dev/null || true
-    fi
+    done
 done
 
 log_inf "Bandwidth limit rules removed"

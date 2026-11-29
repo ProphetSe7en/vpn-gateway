@@ -103,7 +103,29 @@ find_download_anchor() {
         | awk '{print $2}'
 }
 
-# Find the handle of our existing limit rule (by comment)
+# Serialise every run that changes rules. crond starts a schedule entry and
+# the every-minute verify watchdog in the same second at HH:MM, and the
+# config watcher can call reload at any time. Without the lock, two runs
+# can both see "no rule yet" and both insert one, leaving a duplicate that
+# later replace/delete calls cannot handle.
+# BusyBox flock has no timeout option, so poll with -n.
+LOCK_FILE="/run/nft-apply.lock"
+LOCK_WAIT_SEC=30
+take_lock() {
+    exec 9>"$LOCK_FILE" || die "Cannot open lock file $LOCK_FILE"
+    local waited=0
+    until flock -n 9; do
+        if [[ $waited -ge $LOCK_WAIT_SEC ]]; then
+            die "Another nft-apply run still holds the lock after ${LOCK_WAIT_SEC}s, giving up"
+        fi
+        sleep 1
+        waited=$((waited + 1))
+    done
+}
+
+# Find the handles of our existing limit rules (by comment), one per line.
+# Normally there is at most one; more than one means an earlier race left
+# a duplicate, which apply_limit and remove_limit clean up.
 find_our_rule() {
     local chain="$1"
     local comment="$2"
@@ -126,8 +148,22 @@ apply_limit() {
     local burst_kbytes
     burst_kbytes=$(calc_burst "$rate_kbytes")
 
-    local existing
-    existing=$(find_our_rule "$chain" "$comment")
+    local handles existing
+    handles=$(find_our_rule "$chain" "$comment")
+    existing=$(echo "$handles" | head -n 1)
+
+    # Keep the first rule, delete any duplicates
+    if [[ -n "$existing" ]]; then
+        local extra
+        for extra in $(echo "$handles" | tail -n +2); do
+            if nft delete rule $NFT_TABLE "$chain" handle "$extra" 2>&1; then
+                log_inf "Removed duplicate $comment rule (handle $extra)"
+            else
+                log_err "Failed to remove duplicate $comment rule (handle $extra)"
+                return 1
+            fi
+        done
+    fi
 
     if [[ -n "$existing" ]]; then
         # Replace existing rule atomically
@@ -155,15 +191,18 @@ apply_limit() {
     return 0
 }
 
-# Remove a limit rule if it exists
+# Remove every limit rule with this comment (duplicates included)
 remove_limit() {
     local chain="$1"
     local comment="$2"
-    local handle
-    handle=$(find_our_rule "$chain" "$comment")
-    if [[ -n "$handle" ]]; then
-        nft delete rule $NFT_TABLE "$chain" handle "$handle" 2>/dev/null || true
-    fi
+    local handle failed=0
+    for handle in $(find_our_rule "$chain" "$comment"); do
+        if ! nft delete rule $NFT_TABLE "$chain" handle "$handle" 2>&1; then
+            log_err "Failed to remove $comment rule (handle $handle)"
+            failed=1
+        fi
+    done
+    return $failed
 }
 
 # Apply both upload and download rates
@@ -177,7 +216,7 @@ apply_rates() {
         up_anchor=$(find_upload_anchor)
         apply_limit "output" "oifname" "$COMMENT_UP" "$up" "$up_anchor" || failed=1
     else
-        remove_limit "output" "$COMMENT_UP"
+        remove_limit "output" "$COMMENT_UP" || failed=1
     fi
 
     # Download
@@ -186,7 +225,7 @@ apply_rates() {
         down_anchor=$(find_download_anchor)
         apply_limit "input" "iifname" "$COMMENT_DOWN" "$down" "$down_anchor" || failed=1
     else
-        remove_limit "input" "$COMMENT_DOWN"
+        remove_limit "input" "$COMMENT_DOWN" || failed=1
     fi
 
     if [[ "${LOG_CHANGES:-true}" == "true" ]]; then
@@ -304,21 +343,24 @@ verify_rules() {
 
     resolve_current_rates
 
-    # Check if our rules exist when they should
-    local up_exists down_exists
-    up_exists=$(find_our_rule "output" "$COMMENT_UP")
-    down_exists=$(find_our_rule "input" "$COMMENT_DOWN")
+    # Count our rules per direction: 0 = none, 1 = expected, 2+ = duplicate
+    local up_count down_count
+    up_count=$(find_our_rule "output" "$COMMENT_UP" | grep -c .)
+    down_count=$(find_our_rule "input" "$COMMENT_DOWN" | grep -c .)
 
-    local need_reapply=false
-    if [[ "$RESOLVED_UP" -gt 0 ]] 2>/dev/null && [[ -z "$up_exists" ]]; then
-        need_reapply=true
-    fi
-    if [[ "$RESOLVED_DOWN" -gt 0 ]] 2>/dev/null && [[ -z "$down_exists" ]]; then
-        need_reapply=true
+    local reason=""
+    if [[ "$up_count" -gt 1 || "$down_count" -gt 1 ]]; then
+        reason="Duplicate limit rules found"
+    elif [[ "$RESOLVED_UP" -gt 0 && "$up_count" -eq 0 ]] 2>/dev/null \
+        || [[ "$RESOLVED_DOWN" -gt 0 && "$down_count" -eq 0 ]] 2>/dev/null; then
+        reason="Rules missing, hotio may have rebuilt its nft table"
+    elif [[ "$RESOLVED_UP" -eq 0 && "$up_count" -gt 0 ]] 2>/dev/null \
+        || [[ "$RESOLVED_DOWN" -eq 0 && "$down_count" -gt 0 ]] 2>/dev/null; then
+        reason="A limit rule is still present where the current rate is unlimited"
     fi
 
-    if [[ "$need_reapply" == "true" ]]; then
-        log_inf "[verify] Rules missing — hotio may have rebuilt nft table. Re-applying rates."
+    if [[ -n "$reason" ]]; then
+        log_inf "[verify] ${reason}. Re-applying rates."
         apply_rates "$RESOLVED_DOWN" "$RESOLVED_UP" "verify"
     fi
 }
@@ -359,6 +401,12 @@ generate_crontab() {
     local n=1
     local count=0
     local consecutive_empty=0
+    # The UI keeps SCHEDULE_N entries in the file when the schedule is
+    # switched off, so only turn them into cron entries when it is on
+    if [[ "${SCHEDULE_ENABLED:-false}" != "true" ]]; then
+        n=51
+        log_inf "Schedule disabled, no schedule entries"
+    fi
     while [[ $n -le 50 ]]; do
         local time_var="SCHEDULE_${n}_TIME"
         local time_val="${!time_var}"
@@ -403,6 +451,12 @@ generate_crontab() {
 }
 
 # --- Main ---
+# Read-only and crontab-only commands run without the lock
+case "${1:-}" in
+    status|schedule) ;;
+    *) take_lock ;;
+esac
+
 case "${1:-}" in
     status)
         load_config
@@ -420,6 +474,9 @@ case "${1:-}" in
         ;;
     verify)
         load_config
+        # Limiting switched off: reload already removed the rules, so the
+        # watchdog must not put them back
+        [[ "${ENABLED:-true}" != "true" ]] && exit 0
         verify_rules
         ;;
     reload)
@@ -428,12 +485,15 @@ case "${1:-}" in
             remove_limit "output" "$COMMENT_UP"
             remove_limit "input" "$COMMENT_DOWN"
             log_inf "[reload] Limiting disabled — rules removed"
-            exit 0
+        else
+            # Determine correct rates (default or active schedule) and apply
+            resolve_current_rates
+            apply_rates "$RESOLVED_DOWN" "$RESOLVED_UP" "reload"
         fi
-        # Determine correct rates (default or active schedule) and apply
-        resolve_current_rates
-        apply_rates "$RESOLVED_DOWN" "$RESOLVED_UP" "reload"
-        # Regenerate crontab in case schedule changed
+        # Regenerate crontab in case schedule changed. Done on the disabled
+        # path too: svc-traffic starts a new crond after every successful
+        # reload, so the old one must always be stopped here or it keeps
+        # running next to the new one and every entry fires twice.
         generate_crontab
         # Signal svc-traffic to restart crond so new crontab takes effect
         CROND_PID_FILE="/tmp/traffic-crond.pid"
@@ -459,6 +519,9 @@ case "${1:-}" in
             log_err "Schedule rule $n not found in config"
             exit 1
         fi
+        # Guard against a crontab older than the current config
+        [[ "${ENABLED:-true}" != "true" ]] && exit 0
+        [[ "${SCHEDULE_ENABLED:-false}" != "true" ]] && exit 0
         apply_rates "$local_down_val" "$local_up_val" "schedule-${n}"
         ;;
 esac
