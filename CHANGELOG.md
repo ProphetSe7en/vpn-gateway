@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.4.10
+
+### Fixed
+
+- **Scheduled bandwidth limits now always switch as planned.** When a scheduled change and the gateway's own once-a-minute check ran at the same moment, the limit could be applied twice, and later changes could then fail to remove it. A limit could stay in place after its scheduled end, for example a daytime cap that never lifted at night. Changes now run one at a time, a leftover limit is removed automatically within a minute, and a failed removal shows up in the log.
+- **Turning the schedule off now leaves no schedule entries behind.** The once-a-minute check keeps running.
+
 ## v1.4.9
 
 ### Fixed
