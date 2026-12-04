@@ -99,10 +99,22 @@ As of `v1.4.0`, vpn-gateway requires a login before you can reach the web UI. Th
 ### First-run setup
 
 1. Open `http://your-host:6050` — you'll be redirected to `/setup`
-2. Create an admin username and password (min 10 characters, 2+ of upper/lower/digit/symbol)
+2. Create an admin username and password: at least 10 characters with 2+ of upper/lower/digit/symbol, or a passphrase of 16 characters or more. The maximum is 72 characters.
 3. You're logged in automatically and land in the main UI
 
 Credentials are bcrypt-hashed (cost 12) and stored in `/config/auth.json`. Sessions persist across container restarts via `/config/sessions.json`.
+
+### Protection against password guessing
+
+Every place that accepts the password allows 5 attempts per minute from the same address: the login page, the setup page, changing the password, the Basic Auth popup, and the password confirmation for turning authentication off. Beyond that the gateway answers "Too many attempts" until the minute has passed. In Basic mode only wrong passwords count, so a logged-in browser is never slowed down. After changing the password in Basic mode, close the gateway's open tabs first: a tab still sending the old password uses up the attempts, and the browser shows "Too many attempts" instead of a new login prompt until the minute has passed.
+
+Each failed attempt writes one line to the container log:
+
+```
+auth: login_failed ip=203.0.113.7 username="admin" reason=bad_credentials user_agent="..."
+```
+
+The fixed format works with fail2ban. Behind a reverse proxy, add the proxy under **Trusted Proxies** so the limit and the log use the real client address instead of the proxy's.
 
 ### Trusted Networks
 

@@ -491,6 +491,7 @@ func TestMiddleware_ExpiredCookieCleared(t *testing.T) {
 }
 
 func TestMiddleware_BasicAuth(t *testing.T) {
+	freshBasicLimiter(t)
 	cfg := testConfig(t)
 	cfg.Mode = ModeBasic
 	s := NewStore(cfg)

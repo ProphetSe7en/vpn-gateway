@@ -37,7 +37,10 @@ type App struct {
 	vpnConfigPath string // WireGuard config file, e.g. "/config/wireguard/wg0.conf"
 	traffic       *TrafficCollector
 	authStore     *auth.Store
-	history       *HistoryStore
+	// disableAuthAttempts limits password guesses on the "turn
+	// authentication off" confirmation inside PUT /api/config.
+	disableAuthAttempts *auth.AttemptLimiter
+	history             *HistoryStore
 	// qbitPorts caches the per-instance qBittorrent listening-port check
 	// that backs the port-mismatch notice on the dashboard.
 	qbitPorts qbitPortCache
@@ -128,16 +131,23 @@ func main() {
 	// ==== Authentication =====================================================
 	authStore, authHandlers := initAuth(ctx, app)
 	app.authStore = authStore
+	app.disableAuthAttempts = auth.NewAttemptLimiter(authStore)
+
+	// The endpoints that accept a password are limited to 5 attempts per
+	// minute per client IP, answering 429 with Retry-After beyond that.
+	// HTTP Basic mode is limited inside auth.Middleware, and the
+	// disable-authentication check inside handlePutConfig.
+	rateLimit := auth.AuthRateLimitMiddleware(authStore)
 
 	mux.HandleFunc("GET /setup", authHandlers.handleSetupPage)
-	mux.HandleFunc("POST /setup", authHandlers.handleSetupSubmit)
+	mux.Handle("POST /setup", rateLimit(http.HandlerFunc(authHandlers.handleSetupSubmit)))
 	mux.HandleFunc("GET /login", authHandlers.handleLoginPage)
-	mux.HandleFunc("POST /login", authHandlers.handleLoginSubmit)
+	mux.Handle("POST /login", rateLimit(http.HandlerFunc(authHandlers.handleLoginSubmit)))
 	mux.HandleFunc("POST /logout", authHandlers.handleLogout)
 	mux.HandleFunc("GET /api/auth/status", authHandlers.handleAuthStatus)
 	mux.HandleFunc("GET /api/auth/api-key", authHandlers.handleGetAPIKey)
 	mux.HandleFunc("POST /api/auth/regenerate-api-key", authHandlers.handleRegenAPIKey)
-	mux.HandleFunc("POST /api/auth/change-password", authHandlers.handleChangePassword)
+	mux.Handle("POST /api/auth/change-password", rateLimit(http.HandlerFunc(authHandlers.handleChangePassword)))
 
 	// Static files
 	staticFS, err := fs.Sub(staticFiles, "static")
@@ -910,7 +920,14 @@ func (app *App) handlePutConfig(w http.ResponseWriter, r *http.Request) {
 			writeError(w, 500, "auth store not initialised — refusing to disable authentication")
 			return
 		}
+		if app.disableAuthAttempts != nil {
+			if ok, retryAfter := app.disableAuthAttempts.Allow(r); !ok {
+				auth.WriteTooManyAttempts(w, retryAfter)
+				return
+			}
+		}
 		if !app.authStore.VerifyPassword(app.authStore.Username(), sideband.ConfirmPassword) {
+			auth.LogAuthFailed(r, app.authStore, "disable_auth", app.authStore.Username(), "wrong_password")
 			writeError(w, 401, "Password incorrect — authentication not disabled")
 			return
 		}

@@ -2124,7 +2124,9 @@ function app() {
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
           this.pwChangeOk = false;
-          this.pwChangeMsg = data.error || 'Failed to change password';
+          this.pwChangeMsg = resp.status === 429
+            ? 'Too many attempts. Wait a minute and try again.'
+            : (data.error || 'Failed to change password');
           return;
         }
         this.pwChangeOk = true;
@@ -2185,6 +2187,12 @@ function app() {
         });
         const data = await resp.json().catch(() => ({}));
         if (!resp.ok) {
+          if (resp.status === 429 && confirmedNone) {
+            this.disableAuthError = 'Too many attempts. Wait a minute and try again.';
+            this.disableAuthModalOpen = true;
+            this.disableAuthPassword = '';
+            return;
+          }
           if (resp.status === 401 && confirmedNone) {
             this.disableAuthError = data.error || 'Password incorrect';
             this.disableAuthModalOpen = true;

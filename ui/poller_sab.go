@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -209,10 +210,10 @@ const sabMaxBody = 1 << 20
 // envelope before decoding into a typed struct.
 //
 // SECURITY: the API key is included in the request URL via url.Values
-// encoding (correct percent-escaping). The URL string is never logged or
-// returned in any error message — only HTTP status codes and SAB's own
-// error envelope text are surfaced to callers, so an API key cannot leak
-// through poller errors.
+// encoding (correct percent-escaping). A transport error from
+// httpClient.Do is a *url.Error whose text contains the full URL, API key
+// included, so it is replaced with one that names only the failure. Other
+// errors carry HTTP status codes and SAB's own error envelope text.
 func (s *sabPoller) get(ctx context.Context, mapping PortMapping, mode string) ([]byte, error) {
 	q := url.Values{}
 	q.Set("mode", mode)
@@ -226,7 +227,7 @@ func (s *sabPoller) get(ctx context.Context, mapping PortMapping, mode string) (
 	}
 	resp, err := httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, sabRequestError(err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
@@ -268,4 +269,15 @@ var _ ServiceVerifier = (*sabPoller)(nil)
 
 func init() {
 	registerPoller(&sabPoller{}, "sabnzbd")
+}
+
+// sabRequestError strips the request URL, and with it the API key, from a
+// transport error. The underlying cause (connection refused, timeout) is
+// kept so the "Test" button still says what went wrong.
+func sabRequestError(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("sabnzbd: request failed: %w", ue.Err)
+	}
+	return fmt.Errorf("sabnzbd: request failed: %w", err)
 }

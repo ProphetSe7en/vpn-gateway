@@ -10,6 +10,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -179,6 +180,13 @@ func (h *AuthHandlers) handleLoginPage(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, "/setup", http.StatusFound)
 		return
 	}
+	// The form is only used in Forms mode (the submit handler refuses it
+	// otherwise). Logout and a 401 in the UI still send people here, so
+	// go to the dashboard instead: Basic mode asks for the password there.
+	if h.Store.Config().Mode != auth.ModeForms {
+		http.Redirect(w, r, "/", http.StatusFound)
+		return
+	}
 	next := sanitizeNext(r.URL.Query().Get("next"))
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
@@ -197,6 +205,13 @@ func (h *AuthHandlers) handleLoginSubmit(w http.ResponseWriter, r *http.Request)
 		http.Redirect(w, r, "/setup", http.StatusFound)
 		return
 	}
+	// The form only takes passwords in Forms mode. In Basic mode the
+	// browser popup is the way in, with its own limit; accepting the form
+	// as well would give a second allowance of guesses per minute.
+	if h.Store.Config().Mode != auth.ModeForms {
+		http.Error(w, "The login form is not in use. Authentication is set to "+string(h.Store.Config().Mode)+".", http.StatusNotFound)
+		return
+	}
 	r.Body = http.MaxBytesReader(w, r.Body, 8192)
 	if err := r.ParseForm(); err != nil {
 		h.renderLoginError(w, r, "", "Invalid form data")
@@ -206,6 +221,7 @@ func (h *AuthHandlers) handleLoginSubmit(w http.ResponseWriter, r *http.Request)
 	password := r.FormValue("password")
 
 	if !h.Store.VerifyPassword(username, password) {
+		auth.LogAuthFailed(r, h.Store, "login", username, "bad_credentials")
 		// Generic error — do not distinguish "wrong user" from "wrong pw".
 		h.renderLoginError(w, r, username, "Invalid username or password")
 		return
@@ -363,6 +379,9 @@ func (h *AuthHandlers) handleChangePassword(w http.ResponseWriter, r *http.Reque
 		return
 	}
 	if err := h.Store.ChangePassword(req.CurrentPassword, req.NewPassword); err != nil {
+		if errors.Is(err, auth.ErrWrongCurrentPassword) {
+			auth.LogAuthFailed(r, h.Store, "change_password", h.Store.Username(), "wrong_current_password")
+		}
 		writeAuthJSONError(w, http.StatusBadRequest, err.Error())
 		return
 	}

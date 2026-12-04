@@ -1,8 +1,8 @@
 // Package auth implements authentication for VPN Gateway, matching the
 // Radarr/Sonarr Security-panel model:
 //
-//   Authentication           = forms | basic | none
-//   Authentication Required  = enabled | disabled_for_local_addresses
+//	Authentication           = forms | basic | none
+//	Authentication Required  = enabled | disabled_for_local_addresses
 //
 // Credentials (username, bcrypt password hash, API key) live in
 // /config/auth.json, separate from the main bash .conf file.
@@ -35,6 +35,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/crypto/bcrypt"
 
@@ -55,7 +56,6 @@ func safeGoAuth(name string, fn func()) {
 	}()
 }
 
-
 // AuthMode controls HOW a user authenticates.
 type AuthMode string
 
@@ -69,21 +69,21 @@ const (
 type Requirement string
 
 const (
-	RequireAll      Requirement = "enabled"                       // every request needs auth
+	RequireAll      Requirement = "enabled"                      // every request needs auth
 	RequireExtLocal Requirement = "disabled_for_local_addresses" // default — LAN skips
 )
 
 // Config carries the subset of app config that auth cares about.
 type Config struct {
-	Mode             AuthMode
-	Requirement      Requirement
-	TrustedProxies   []*net.IPNet
+	Mode           AuthMode
+	Requirement    Requirement
+	TrustedProxies []*net.IPNet
 	// TrustedNetworks is the user-curated list of IPs/CIDRs that bypass auth
 	// when Requirement == RequireExtLocal. Empty means: fall back to the
 	// hardcoded default (loopback + RFC1918 + link-local + ULA — Radarr
 	// parity). When non-empty, ONLY these networks bypass (plus loopback,
 	// always included implicitly so healthchecks work).
-	TrustedNetworks  []*net.IPNet
+	TrustedNetworks []*net.IPNet
 	// TrustedNetworksLocked / TrustedProxiesLocked are true when the value
 	// came from an environment variable (TRUSTED_NETWORKS / TRUSTED_PROXIES
 	// at process start). Env-locked fields cannot be changed via the UI —
@@ -99,10 +99,10 @@ type Config struct {
 	// can see what's actually enforced without inspecting the Docker template.
 	TrustedNetworksRaw string
 	TrustedProxiesRaw  string
-	SessionTTL       time.Duration
-	AuthFilePath     string // default /config/auth.json
-	SessionsFilePath string // default /config/sessions.json — survives container restart
-	MaxSessions      int    // cap on concurrent sessions; 0 → 10000
+	SessionTTL         time.Duration
+	AuthFilePath       string // default /config/auth.json
+	SessionsFilePath   string // default /config/sessions.json — survives container restart
+	MaxSessions        int    // cap on concurrent sessions; 0 → 10000
 }
 
 // DefaultConfig returns the secure defaults applied when no explicit config
@@ -340,6 +340,14 @@ func (s *Store) Setup(username, password string) error {
 // on the unknown-user path so timing is indistinguishable from the
 // known-user-wrong-password path (anti-enumeration).
 func (s *Store) VerifyPassword(username, password string) bool {
+	// Reject above bcrypt's 72-byte limit before the compare. bcrypt
+	// returns ErrPasswordTooLong on a faster path than a plain mismatch,
+	// which would leak length through timing. validatePassword caps new
+	// passwords too; this covers a hash stored before that cap existed.
+	if len(password) > 72 {
+		_ = bcrypt.CompareHashAndPassword(dummyHash, dummyHash)
+		return false
+	}
 	s.mu.RLock()
 	c := s.creds
 	s.mu.RUnlock()
@@ -465,8 +473,8 @@ func (s *Store) ChangePassword(oldPw, newPw string) error {
 	// requires session/API key/local bypass), so timing-based enumeration
 	// is not the concern. What we're preventing is session-hijack escalation
 	// to persistent admin via password replacement without knowing old pw.
-	if err := bcrypt.CompareHashAndPassword([]byte(s.creds.PasswordHash), []byte(oldPw)); err != nil {
-		return errors.New("current password is incorrect")
+	if len(oldPw) > 72 || bcrypt.CompareHashAndPassword([]byte(s.creds.PasswordHash), []byte(oldPw)) != nil {
+		return ErrWrongCurrentPassword
 	}
 	hash, err := bcrypt.GenerateFromPassword([]byte(newPw), 12)
 	if err != nil {
@@ -640,10 +648,23 @@ func validateUsername(u string) error {
 	return nil
 }
 
-// validatePassword enforces: min 10 chars, at least 2 of {upper, lower, digit, symbol}.
+// validatePassword enforces: min 10 chars, max 72 bytes (bcrypt's limit),
+// and at least 2 of {upper, lower, digit, symbol} unless the password is a
+// passphrase of 16+ characters.
 func validatePassword(pw string) error {
 	if len(pw) < 10 {
 		return errors.New("password must be at least 10 characters")
+	}
+	if len(pw) > 72 {
+		// bcrypt ignores everything past 72 bytes, so two long passwords
+		// that share their first 72 bytes would both work. Reject instead.
+		return errors.New("password must be at most 72 bytes (72 characters if it uses only English letters, digits and symbols)")
+	}
+	if utf8.RuneCountInString(pw) >= 16 {
+		// Length alone gives enough entropy; no character-class rule.
+		// Counted in characters, not bytes, so a short password in a
+		// multi-byte script does not pass as a passphrase.
+		return nil
 	}
 	var hasUpper, hasLower, hasDigit, hasSymbol bool
 	for _, r := range pw {
@@ -665,7 +686,7 @@ func validatePassword(pw string) error {
 		}
 	}
 	if count < 2 {
-		return errors.New("password must contain at least 2 of: uppercase, lowercase, digit, symbol")
+		return errors.New("password must contain at least 2 of: uppercase, lowercase, digit, symbol (or use a passphrase of 16+ characters)")
 	}
 	return nil
 }
@@ -815,7 +836,32 @@ func (s *Store) Middleware(next http.Handler) http.Handler {
 
 		case ModeBasic:
 			user, pass, ok := r.BasicAuth()
-			if !ok || !s.VerifyPassword(user, pass) {
+			if !ok {
+				// No credentials yet: the browser's first request. Not a
+				// failed attempt, just ask for them.
+				w.Header().Set("WWW-Authenticate", `Basic realm="VPN Gateway", charset="UTF-8"`)
+				http.Error(w, "Unauthorized", http.StatusUnauthorized)
+				return
+			}
+			// Only failures count here (see failureLimiter): every
+			// request in Basic mode carries the password.
+			// Failures are counted, and checks in progress count too, so
+			// parallel guesses cannot slip under the cap (see
+			// failureLimiter).
+			ip := clientIPForRateLimit(r, s)
+			ok, retryAfter := basicAuthFailures.begin(ip)
+			if !ok {
+				WriteTooManyAttempts(w, retryAfter)
+				return
+			}
+			valid := func() (v bool) {
+				// finish must run even if the check panics, or the
+				// in-progress count for ip would never come down.
+				defer func() { basicAuthFailures.finish(ip, !v) }()
+				return s.VerifyPassword(user, pass)
+			}()
+			if !valid {
+				LogAuthFailed(r, s, "basic_auth", user, "bad_credentials")
 				w.Header().Set("WWW-Authenticate", `Basic realm="VPN Gateway", charset="UTF-8"`)
 				http.Error(w, "Unauthorized", http.StatusUnauthorized)
 				return
