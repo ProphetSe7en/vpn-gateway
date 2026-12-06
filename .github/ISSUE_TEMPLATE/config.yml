@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Help and questions on Discord
+    url: https://discord.com/channels/492590071455940612/1486391669384417300
+    about: Ask in #prophetse7en-apps on the TRaSH-Guides Discord, under Community Apps.
+  - name: Report a security problem
+    url: https://github.com/ProphetSe7en/vpn-gateway/security/advisories/new
+    about: Please report security problems privately, not as a public issue.

@@ -1,5 +1,28 @@
 # Changelog
 
+## v1.4.11
+
+vpn-gateway now limits how fast someone can guess the password, and accepts long passphrases. This release also includes security updates. Nothing changes in how the bandwidth limits work, and there is nothing to migrate.
+
+### New: Protection against password guessing
+
+Every place that accepts the password now allows 5 attempts per minute from the same address. After that, the gateway refuses further attempts from that address until the minute has passed. This covers the login page, first-time setup, changing the password, the browser's password prompt when **Authentication** is set to **Basic**, and the password confirmation for turning authentication off.
+
+- **With Basic, only wrong passwords count.** The browser sends the password with every request, so a logged-in browser is never slowed down.
+- **Failed attempts are logged** with the address, username and browser, in a fixed format that tools such as fail2ban can read. See [Authentication and security](docs/AUTHENTICATION.md#protection-against-password-guessing).
+- **Behind a reverse proxy,** add the proxy under **Trusted Proxies** so each visitor is counted by their own address instead of the proxy's.
+
+**Note:** with **Basic**, a browser tab left open from before a password change keeps sending the old password and can use up the attempts. Close old tabs after changing the password.
+
+### Improved
+
+- **Long passphrases work as passwords.** A password of 16 characters or more no longer needs a mix of upper case, lower case, digits and symbols. Shorter passwords still do. A password longer than 72 bytes now gets a clear message saying so.
+
+### Security
+
+- **The SABnzbd API key no longer shows up in error messages.** When SABnzbd could not be reached, the error from the Test button and in the service details included the full request address, API key included.
+- **The image includes Alpine's latest security updates.** The base image is updated, and each build now also installs the latest Alpine package updates. This clears the high-severity openssl vulnerabilities that container scanners reported.
+
 ## v1.4.10
 
 ### Fixed

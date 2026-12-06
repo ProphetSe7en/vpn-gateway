@@ -1,19 +1,19 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>vpn-gateway</Name>
-  <Repository>ghcr.io/prophetse7en/vpn-gateway:v1.4.10</Repository>
+  <Repository>ghcr.io/prophetse7en/vpn-gateway:v1.4.11</Repository>
   <Registry>https://github.com/prophetse7en/vpn-gateway/pkgs/container/vpn-gateway</Registry>
   <Branch>
-    <Tag>v1.4.10</Tag>
-    <TagDescription>Stable release (recommended)</TagDescription>
+    <Tag>v1.4.11</Tag>
+    <TagDescription>Pinned stable release (recommended)</TagDescription>
   </Branch>
   <Branch>
     <Tag>latest</Tag>
-    <TagDescription>Stable release (recommended)</TagDescription>
+    <TagDescription>Newest stable release, updates automatically</TagDescription>
   </Branch>
   <Branch>
     <Tag>dev</Tag>
-    <TagDescription>Development builds — may contain bugs or breaking changes</TagDescription>
+    <TagDescription>Development builds, may contain bugs or breaking changes</TagDescription>
   </Branch>
   <Shell>bash</Shell>
   <Privileged>false</Privileged>
@@ -23,12 +23,11 @@
   <Category>Network:</Category>
   <TemplateURL>https://raw.githubusercontent.com/prophetse7en/unraid-templates/main/vpn-gateway.xml</TemplateURL>
   <Icon>https://raw.githubusercontent.com/prophetse7en/vpn-gateway/main/icon.png</Icon>
-  <Date>2026-04-24</Date>
   <Changes>
 See the full changelog at https://github.com/prophetse7en/vpn-gateway/blob/main/CHANGELOG.md
   </Changes>
-  <Overview>VPN gateway with nftables bandwidth limiting, scheduling, hot-reload, and web UI. Built on hotio/base:alpinevpn — all hotio VPN features (WireGuard, PIA, Proton) work out of the box. Route containers through WireGuard with per-service rate limits, time-based rules, and real-time traffic monitoring. First boot redirects to /setup to create an admin account — Radarr/Sonarr-style auth with API key for Homepage/scripts.</Overview>
-  <Requires>Click Show more settings for all VPN variables. Generic provider requires a WireGuard config in /config/wireguard/wg0.conf. PIA/Proton auto-configure with credentials. First container start redirects to /setup — set a strong admin password (≥10 chars, 2+ of upper/lower/digit/symbol). Homepage widget uses /api/stats/widget (public, no auth needed); other /api/ endpoints need X-Api-Key header from Settings → Security.</Requires>
+  <Overview>A WireGuard VPN container for qBittorrent and other apps, with bandwidth limits, a schedule and traffic statistics in a web UI. Built on hotio's VPN base image, so its WireGuard, port forwarding and PIA and Proton support work the same way. The first visit to the web UI asks you to create an admin login.</Overview>
+  <Requires>Click Show more settings for all VPN variables. With the generic provider, put your WireGuard config in /config/wireguard/wg0.conf. PIA and Proton set themselves up from your login details. Add 6050/tcp to VPN_EXPOSE_PORTS_ON_LAN to reach the web UI. On the first visit you create an admin login: at least 10 characters with two of upper case, lower case, digits and symbols, or a passphrase of 16 characters or more.</Requires>
   <WebUI>http://[IP]:[PORT:6050]</WebUI>
   <ExtraParams>--hostname=vpn-gateway.internal --cap-add=NET_ADMIN</ExtraParams>
   <PostArgs/>

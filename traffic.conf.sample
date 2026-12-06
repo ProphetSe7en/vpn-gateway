@@ -7,7 +7,6 @@
 # Useful commands:
 #   docker exec vpn-gateway nft-apply status   — show active rules + packet counters
 #   docker exec vpn-gateway nft-apply clear    — remove all limits (unlimited)
-#   docker exec vpn-gateway nft-apply reload   — force re-read config now
 #   docker logs vpn-gateway                    — see rate changes, schedule triggers, errors
 # ============================================================================
 
