@@ -89,15 +89,34 @@ upgrade_config() {
 }
 upgrade_config
 
+# Wait until traffic.conf changes, then exit 0 so s6 starts this service
+# again from the top with the new settings. Used while limiting is off or
+# the file cannot be read, so turning limiting on later (web UI or file)
+# takes effect without a container restart. The finish script only blocks
+# restarts after a non-zero exit, so exit 0 is a normal restart.
+restart_on_config_change() {
+    local hash new
+    hash=$(md5sum "$CONFIG" 2>/dev/null | awk '{print $1}')
+    while true; do
+        sleep 10 &
+        wait $! 2>/dev/null || exit 0
+        new=$(md5sum "$CONFIG" 2>/dev/null | awk '{print $1}')
+        if [[ "$new" != "$hash" ]]; then
+            log_inf "Config change detected, restarting the bandwidth service"
+            exit 0
+        fi
+    done
+}
+
 # Source config with error handling — syntax errors must not crash the service
 if ! source "$CONFIG" 2>/dev/null; then
-    log_err "Failed to parse traffic.conf — check syntax. Sleeping."
-    exec sleep infinity
+    log_err "Failed to parse traffic.conf, check syntax. Waiting for a change."
+    restart_on_config_change
 fi
 
 if [[ "${ENABLED:-true}" != "true" ]]; then
-    log_inf "Bandwidth limiting disabled (ENABLED=false)"
-    exec sleep infinity
+    log_inf "Bandwidth limiting disabled (ENABLED=false), waiting for a change"
+    restart_on_config_change
 fi
 
 IFACE="${INTERFACE:-wg0}"
@@ -151,6 +170,17 @@ start_crond() {
     echo $! > "$CROND_PID_FILE"
 }
 
+# True while the crond we started is alive. A killed crond stays a zombie
+# until bash reaps it, and kill -0 still succeeds on a zombie, so read the
+# process state instead.
+crond_running() {
+    local pid state
+    [[ -f "$CROND_PID_FILE" ]] || return 1
+    pid=$(cat "$CROND_PID_FILE")
+    state=$(awk '{print $3}' "/proc/${pid}/stat" 2>/dev/null)
+    [[ -n "$state" && "$state" != "Z" ]]
+}
+
 start_crond
 
 # Config hot-reload: monitor traffic.conf for changes every 10 seconds.
@@ -166,11 +196,15 @@ while [[ "$SHUTDOWN_REQUESTED" != "true" ]]; do
         log_inf "Config change detected — reloading"
         if nft-apply reload 2>&1; then
             CONFIG_HASH="$NEW_HASH"
-            # nft-apply reload kills old crond — restart it with new crontab
-            start_crond
-            log_inf "Crond restarted with updated schedule"
         else
             log_err "Reload failed — keeping previous config. Check syntax."
         fi
+    fi
+    # nft-apply reload stops crond so the new crontab takes effect, also
+    # when it is run by hand. Start crond again whenever it is gone, so
+    # schedule changes and the verify watchdog keep running.
+    if ! crond_running; then
+        start_crond
+        log_inf "Crond started with the current schedule"
     fi
 done
