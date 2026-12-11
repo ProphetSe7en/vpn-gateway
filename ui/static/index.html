@@ -316,11 +316,15 @@
   .support-btn:hover svg { color: #f85149; }
   .support-note { margin-top: 12px; font-size: 12px; color: #8b949e; }
 
-  /* Footer: one quiet Support link next to the version, on every tab. */
-  .footer-support { display: inline-flex; align-items: center; gap: 4px; color: #6e7681; text-decoration: none; }
-  .footer-support svg { width: 12px; height: 12px; color: #f85149; opacity: 0.6; }
-  .footer-support:hover { color: #c9d1d9; }
-  .footer-support:hover svg { opacity: 1; }
+  /* Version, author and Support link under the title. Muted on purpose:
+     the Support link leads to Settings > Support, no banners or reminders. */
+  .header-sub { font-size: 10px; color: #6e7681; margin-top: 3px; white-space: nowrap; line-height: 1.35; }
+  .header-sub-link { color: inherit; text-decoration: none; }
+  .header-sub-link:hover { color: #58a6ff; }
+  .header-support { display: inline-flex; align-items: center; gap: 3px; color: #8b949e; text-decoration: none; }
+  .header-support svg { width: 12px; height: 12px; color: #f85149; opacity: 0.6; }
+  .header-support:hover { color: #c9d1d9; }
+  .header-support:hover svg { opacity: 1; }
 
   /* Small toggle variant */
   .toggle-sm { width: 30px; height: 16px; }
@@ -500,14 +504,6 @@
   .speed-dl { color: #3fb950; }
   .speed-ul { color: #58a6ff; }
 
-  /* Footer */
-  .footer {
-    text-align: center;
-    padding: 24px 0 8px;
-    font-size: 12px;
-    color: #484f58;
-  }
-
   /* IP / Port info row under the Current Status card-title. Flex so the
      IP cell + port cell + each value render inline and wrap gracefully
      on narrow viewports. .vpngw-info-value is non-interactive so the
@@ -607,7 +603,10 @@
   <!-- Header -->
   <div class="header" style="display:flex;align-items:center;gap:12px">
     <img src="/icon.png" alt="" style="width:40px;height:40px;border-radius:8px">
-    <h1 x-text="gwName"></h1>
+    <div>
+      <h1 x-text="gwName" style="line-height:1"></h1>
+      <div class="header-sub"><span x-text="appVersion ? 'v' + appVersion : ''"></span> <span x-show="appVersion" aria-hidden="true">&middot;</span> Built by <a href="https://github.com/ProphetSe7en" target="_blank" rel="noopener" class="header-sub-link">ProphetSe7en</a><br><a href="#" class="header-support" title="Support the project" @click.prevent="switchTab('config'); configSection='support'"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Support project</a></div>
+    </div>
   </div>
 
   <!-- Always-visible live status -->
@@ -1607,13 +1606,6 @@
 
   <!-- Toast -->
   <div class="toast" :class="toast.type" x-show="toast.show" x-transition x-text="toast.msg"></div>
-
-  <!-- Footer -->
-  <div class="footer">
-    <span x-text="gwName + (appVersion ? ' v' + appVersion : '')"></span>
-    <span aria-hidden="true">&middot;</span>
-    <a href="#" class="footer-support" @click.prevent="switchTab('config'); configSection='support'; window.scrollTo({ top: 0, behavior: 'smooth' })"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Support</a>
-  </div>
 
   <!-- Disable-auth confirmation modal — requires current password to
        transition authentication from forms/basic to none. -->
