@@ -297,6 +297,31 @@
   }
   .settings-content { flex: 1; padding: 8px 0 0 24px; }
 
+  /* Support: a divider above it and a faint red heart; no banners or reminders. */
+  .settings-nav-support {
+    display: flex; align-items: center; gap: 8px;
+    margin-top: 12px; padding-top: 12px; border-top: 1px solid #30363d;
+  }
+  .settings-nav-support svg { color: #f85149; opacity: 0.6; }
+  .settings-nav-support:hover svg,
+  .settings-nav-support.settings-nav-active svg { opacity: 1; }
+  .support-links { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+  .support-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; font-size: 12px; color: #c9d1d9;
+    background: #21262d; border: 1px solid #30363d; border-radius: 6px;
+    text-decoration: none; transition: border-color 0.15s;
+  }
+  .support-btn:hover { border-color: #58a6ff; }
+  .support-btn:hover svg { color: #f85149; }
+  .support-note { margin-top: 12px; font-size: 12px; color: #8b949e; }
+
+  /* Footer: one quiet Support link next to the version, on every tab. */
+  .footer-support { display: inline-flex; align-items: center; gap: 4px; color: #6e7681; text-decoration: none; }
+  .footer-support svg { width: 12px; height: 12px; color: #f85149; opacity: 0.6; }
+  .footer-support:hover { color: #c9d1d9; }
+  .footer-support:hover svg { opacity: 1; }
+
   /* Small toggle variant */
   .toggle-sm { width: 30px; height: 16px; }
   .toggle-sm .toggle-slider { border-radius: 8px; }
@@ -738,6 +763,8 @@
         <div class="settings-nav-item" :class="configSection==='services' && 'settings-nav-active'" @click="configSection='services'">Service Monitoring</div>
         <div class="settings-nav-item" :class="configSection==='tools' && 'settings-nav-active'" @click="configSection='tools'">Tools</div>
         <div class="settings-nav-item" :class="configSection==='security' && 'settings-nav-active'" @click="configSection='security'; fetchApiKey()">Security</div>
+        <!-- Support: muted on purpose; leads to the Support vpn-gateway page. -->
+        <div class="settings-nav-item settings-nav-support" :class="configSection==='support' && 'settings-nav-active'" @click="configSection='support'"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Support</div>
       </div>
 
       <!-- Content -->
@@ -1255,6 +1282,17 @@
           </div>
         </div>
 
+        <!-- ===== SUPPORT ===== -->
+        <div x-show="configSection==='support'">
+          <div class="settings-section-title">Support vpn-gateway</div>
+          <div class="settings-section-desc">vpn-gateway is free and open source. If you like it and want to support its development, you can do so once or monthly.</div>
+          <div class="support-links">
+            <a class="support-btn" href="https://github.com/sponsors/ProphetSe7en" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>GitHub Sponsors</a>
+            <a class="support-btn" href="https://ko-fi.com/prophetse7en" target="_blank" rel="noopener"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2v2"/><path d="M14 2v2"/><path d="M16 8a1 1 0 0 1 1 1v8a4 4 0 0 1-4 4H7a4 4 0 0 1-4-4V9a1 1 0 0 1 1-1h14a4 4 0 1 1 0 8h-1"/><path d="M6 2v2"/></svg>Ko-fi</a>
+          </div>
+          <div class="support-note">Ko-fi works without a GitHub account: card, Apple Pay or Google Pay.</div>
+        </div>
+
       </div><!-- end settings-content -->
     </div><!-- end settings-layout -->
   </div><!-- end config tab -->
@@ -1571,7 +1609,11 @@
   <div class="toast" :class="toast.type" x-show="toast.show" x-transition x-text="toast.msg"></div>
 
   <!-- Footer -->
-  <div class="footer" x-text="gwName + (appVersion ? ' v' + appVersion : '')"></div>
+  <div class="footer">
+    <span x-text="gwName + (appVersion ? ' v' + appVersion : '')"></span>
+    <span aria-hidden="true">&middot;</span>
+    <a href="#" class="footer-support" @click.prevent="switchTab('config'); configSection='support'; window.scrollTo({ top: 0, behavior: 'smooth' })"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"/></svg>Support</a>
+  </div>
 
   <!-- Disable-auth confirmation modal — requires current password to
        transition authentication from forms/basic to none. -->

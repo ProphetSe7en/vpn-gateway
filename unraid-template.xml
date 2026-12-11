@@ -31,6 +31,8 @@ See the full changelog at https://github.com/prophetse7en/vpn-gateway/blob/main/
   <WebUI>http://[IP]:[PORT:6050]</WebUI>
   <ExtraParams>--hostname=vpn-gateway.internal --cap-add=NET_ADMIN</ExtraParams>
   <PostArgs/>
+  <DonateText>vpn-gateway is free and open source. If you like it, you can support its development on Ko-fi.</DonateText>
+  <DonateLink>https://ko-fi.com/prophetse7en</DonateLink>
   <Network>bridge</Network>
   <!-- vpn-gateway specific -->
   <Config Name="Traffic Monitor Web UI" Target="6050" Default="6050" Mode="tcp" Description="Traffic monitor and bandwidth management web UI" Type="Port" Display="always" Required="true" Mask="false"/>

@@ -196,10 +196,6 @@ docker logs vpn-gateway
 - **Bugs and feature requests:** [GitHub issues](https://github.com/prophetse7en/vpn-gateway/issues).
 - **Security issues:** see [SECURITY.md](SECURITY.md).
 
-## Support the project
-
-Links to AirVPN in this README are referral links. A first purchase through them gives the project a commission.
-
 ## Acknowledgments
 
 - **[hotio](https://hotio.dev):** the [base image](https://hotio.dev/containers/base/) does all the VPN work: WireGuard, the firewall, DNS leak protection and the provider integrations. vpn-gateway adds the bandwidth layer and the web UI.
@@ -207,6 +203,12 @@ Links to AirVPN in this README are referral links. A first purchase through them
 ## Development
 
 vpn-gateway is developed with active AI assistance (Claude, Anthropic) under human direction. Design decisions, code review, testing on a real Unraid and qBittorrent setup, and releases are done by ProphetSe7en. Issues and pull requests are reviewed by a person. See [Development notes](docs/DEVELOPMENT.md) for building and working on the code.
+
+## Sponsoring
+
+vpn-gateway is free and open source. If you like it and want to support its development, you can sponsor it on [GitHub Sponsors](https://github.com/sponsors/ProphetSe7en) or [Ko-fi](https://ko-fi.com/prophetse7en), once or monthly. Thank you either way.
+
+Links to AirVPN in this README are referral links. A first purchase through them gives the project a commission.
 
 ## License
 
