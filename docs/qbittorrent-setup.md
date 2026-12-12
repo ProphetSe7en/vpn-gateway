@@ -106,7 +106,7 @@ vpn-gateway with an AirVPN WireGuard config and one qBittorrent instance:
 ```yaml
 services:
   vpn-gateway:
-    image: ghcr.io/prophetse7en/vpn-gateway:v1.4.11
+    image: ghcr.io/prophetse7en/vpn-gateway:v1.4.12
     container_name: vpn-gateway
     cap_add:
       - NET_ADMIN

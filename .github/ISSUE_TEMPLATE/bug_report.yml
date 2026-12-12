@@ -37,7 +37,7 @@ body:
       description: |
         Examples:
           - OS: Unraid 7.2
-          - vpn-gateway: v1.4.11
+          - vpn-gateway: v1.4.12
           - VPN provider: generic WireGuard
           - Apps routed through the gateway: 2x qBittorrent
           - Behind a reverse proxy: No

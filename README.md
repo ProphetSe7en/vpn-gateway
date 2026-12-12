@@ -21,7 +21,7 @@ vpn-gateway is [hotio's VPN base image](https://hotio.dev/containers/base/) with
 
 > **Use a version tag, not `latest`.** Every container routed through vpn-gateway loses its connection if an update breaks the gateway, and stays offline until it is fixed or rolled back. Use a version tag and update when you are ready.
 
-**Current version: `v1.4.11`** ([all tags](https://github.com/prophetse7en/vpn-gateway/pkgs/container/vpn-gateway))
+**Current version: `v1.4.12`** ([all tags](https://github.com/prophetse7en/vpn-gateway/pkgs/container/vpn-gateway))
 
 ### Unraid
 
@@ -43,7 +43,7 @@ docker run -d \
   -e VPN_PROVIDER=generic \
   -e VPN_LAN_NETWORK=192.168.1.0/24 \
   -e VPN_EXPOSE_PORTS_ON_LAN=6050/tcp \
-  ghcr.io/prophetse7en/vpn-gateway:v1.4.11
+  ghcr.io/prophetse7en/vpn-gateway:v1.4.12
 ```
 
 Set `VPN_LAN_NETWORK` to your home network. A Docker Compose example with qBittorrent is in the [qBittorrent setup guide](docs/qbittorrent-setup.md).

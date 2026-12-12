@@ -1,5 +1,22 @@
 # Changelog
 
+## v1.4.12
+
+Turning bandwidth limiting on now works without a restart, and the schedule keeps running after a manual reload. This release also adds links for supporting the project and includes security updates. There is nothing to migrate.
+
+### New: Support the project
+
+vpn-gateway is free and open source. Under the version at the top of the page there is now a **Support project** link. It opens **Settings > Support**, with links to GitHub Sponsors and Ko-fi. Ko-fi works without a GitHub account. There are no banners or reminders, only the link.
+
+### Fixed
+
+- **Turning bandwidth limiting on takes effect right away.** If limiting was off when the gateway started, turning it on in the web interface did nothing until the container was restarted. It now applies within about 10 seconds.
+- **The schedule keeps running after a manual reload.** Running `nft-apply reload` by hand stopped the scheduled limit changes and the once-a-minute check until the settings were changed again. The gateway now starts them again within a few seconds.
+
+### Security
+
+- **Built with Go 1.27.5.** The web interface is built with the current Go release, which fixes several issues where a specially crafted request could make the web server use too much memory or CPU. Nothing changes in how the gateway works.
+
 ## v1.4.11
 
 vpn-gateway now limits how fast someone can guess the password, and accepts long passphrases. This release also includes security updates. Nothing changes in how the bandwidth limits work, and there is nothing to migrate.
