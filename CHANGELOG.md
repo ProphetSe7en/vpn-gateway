@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.4.13
+
+Security updates only. Nothing changes in how the gateway works, and there is nothing to migrate.
+
+### Security
+
+- **Updated base image.** The image is built on hotio's latest base, which brings Alpine security fixes for BusyBox and SQLite along with smaller package updates.
+
 ## v1.4.12
 
 Turning bandwidth limiting on now works without a restart, and the schedule keeps running after a manual reload. This release also adds links for supporting the project and includes security updates. There is nothing to migrate.
