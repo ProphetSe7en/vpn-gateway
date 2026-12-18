@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 go build -o vpn-gateway-ui -ldflags="-s -w -X main.Version=${A
 # Never recreate /etc/s6-overlay/s6-rc.d/user/: when that directory exists, s6-overlay
 # ignores user-bundles.d entirely and the hotio services (healthcheck, unbound,
 # port forwarding, privoxy) silently stop starting.
-FROM ghcr.io/hotio/base@sha256:b0073bcad1c318ba5cedcb0f06bf93f6cbabd9a02d05c829ed952bab3e88f009
+FROM ghcr.io/hotio/base@sha256:83cb4acb9f0e20b15f23171106da845a19e5d396a82ceb75bbc3d58bf638e90d
 
 LABEL maintainer="ProphetSe7en" \
       description="VPN gateway with nftables bandwidth limiting, scheduling, and web UI"
